@@ -11,7 +11,9 @@
     <preference name="BackgroundColor" value="#FFF95C5C" />
     <preference name="StatusBarBackgroundColor" value="#F95C5C" />
     <preference name="Orientation" value="portrait" />
+    <icon src="res/icon/icon.png" />
     <platform name="android">
         <preference name="android-minSdkVersion" value="24" />
+        <icon src="res/icon/icon.png" />
     </platform>
 </widget>

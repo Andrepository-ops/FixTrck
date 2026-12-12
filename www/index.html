@@ -45,7 +45,7 @@ main>.meta,main>p.meta{color:var(--mute)}
 .back{display:block;background:var(--surface);color:var(--primary);border:0;border-radius:20px;padding:6px 14px;font:inherit;font-weight:700;margin-bottom:14px;cursor:pointer}
 
 /* status pills (top of list) */
-.pills{flex:none;display:flex;gap:8px;justify-content:center;padding:18px 10px 4px}
+.pills{flex:none;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:18px 10px 4px}
 .pills button{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:3px 14px;font:inherit;font-weight:800;font-size:14px;color:var(--primary);cursor:pointer}
 .pills button.on{background:var(--primary);border-color:var(--primary);color:#fff}
 /* bottom bar + add button */
@@ -64,7 +64,7 @@ main>.meta,main>p.meta{color:var(--mute)}
 .meta{color:var(--mute);font-size:12.5px}
 .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 10px;border-radius:20px;margin-right:4px}
 .s-submitted{background:var(--tint);color:var(--primary-d)}.s-in_progress{background:#fdf0d0;color:#6b4700}.s-resolved{background:#dcf1e4;color:#17573a}
-.p-high{background:var(--bad);color:#fff}.p-medium{background:#fdf0d0;color:#6b4700}.p-low{background:#eceff3;color:var(--mute)}
+.s-rejected{background:#fbe3e1;color:#8c1c13}.p-high{background:var(--bad);color:#fff}.p-medium{background:#fdf0d0;color:#6b4700}.p-low{background:#eceff3;color:var(--mute)}
 .t-dup{background:#eeebf7;color:#4c3d8f}
 
 /* forms */
@@ -237,7 +237,7 @@ var S={user:null,boot:false,view:"login",role:"student",reg:false,sel:null,hist:
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function toast(m){var t=$("toast");t.textContent=m;t.className="on";setTimeout(function(){t.className=""},2200)}
-function label(s){return{submitted:"Submitted",in_progress:"In Progress",resolved:"Resolved",low:"Low",medium:"Medium",high:"High"}[s]||s}
+function label(s){return{submitted:"Submitted",in_progress:"In Progress",resolved:"Resolved",rejected:"Rejected",low:"Low",medium:"Medium",high:"High"}[s]||s}
 function ico(t){var x=TYPES.filter(function(a){return a[0]===t})[0];return x?x[1]:"🔧"}
 function fmt(iso){var d=new Date(iso);return d.toLocaleDateString("en-PH",{month:"short",day:"numeric"})+", "+d.toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"})}
 function rep(id){return db.reports.filter(function(r){return r.id==id})[0]}
@@ -248,8 +248,9 @@ function go(v,id){S.menu=false;if(v==="detail")push();if(id!==undefined)S.sel=id
 function setNav(t){S.menu=false;S.hist=[];S.view=t;draw()}
 function unread(){return db.notifs.filter(function(n){return n.to===S.user.email&&!n.read}).length}
 function roomKey(x){return x.toLowerCase().replace(/\b(room|rm)(?![a-z])/g,"").replace(/[^a-z0-9]/g,"")}
+function closed(r){return r.status==="resolved"||r.status==="rejected"}
 function same(a,b){return a.type!=="Other"&&a.bld!=="Other"&&a.type===b.type&&a.bld===b.bld&&roomKey(a.room)===roomKey(b.room)}
-function dups(r){return r.status==="resolved"?[]:db.reports.filter(function(o){return o.id!==r.id&&o.status!=="resolved"&&same(o,r)})}
+function dups(r){return closed(r)?[]:db.reports.filter(function(o){return o.id!==r.id&&!closed(o)&&same(o,r)})}
 function pw(r){return{high:0,medium:1,low:2}[r.prio]!==undefined?{high:0,medium:1,low:2}[r.prio]:3}
 
 /* ===== Views ===== */
@@ -351,7 +352,7 @@ function doAuth(){
  }).catch(function(x){er.textContent=x.message}).then(function(){S.busy=false});
 }
 function tags(r,staff){
- return '<span class="tag s-'+r.status+'">'+label(r.status)+'</span>'+(r.prio?'<span class="tag p-'+r.prio+'">'+label(r.prio)+' priority</span>':(staff&&r.status!=="resolved"?'<span class="tag p-low">No priority</span>':''))+
+ return '<span class="tag s-'+r.status+'">'+label(r.status)+'</span>'+(r.prio?'<span class="tag p-'+r.prio+'">'+label(r.prio)+' priority</span>':(staff&&!closed(r)?'<span class="tag p-low">No priority</span>':''))+
   (staff&&dups(r).length?'<span class="tag t-dup">'+dups(r).length+' duplicate'+(dups(r).length>1?'s':'')+'</span>':'');
 }
 function card(r){
@@ -417,7 +418,9 @@ function vDetail(){
   h+='<div class="card"><b>Priority</b><div class="seg">'+PRIOS.map(function(p){return '<button class="p-'+p+' '+(r.prio===p?'on':'')+'" onclick="setPrio('+r.id+',\''+p+'\')">'+label(p)+'</button>'}).join("")+'</div>'+
   '<b>Status</b><div class="seg">'+STATUSES.map(function(s){return '<button class="'+(r.status===s?'on':'')+'" onclick="setStatus('+r.id+',\''+s+'\')">'+label(s)+'</button>'}).join("")+'</div>'+
   '<label>Add a remark for the student</label><textarea id="rk" rows="2" placeholder="Action taken, schedule, parts needed..."></textarea>'+
-  '<div class="err" id="er"></div><button class="btn sm" onclick="addRemark('+r.id+')">Add remark</button></div>';
+  '<div class="err" id="er"></div><button class="btn sm" onclick="addRemark('+r.id+')">Add remark</button>'+
+  (r.status==="rejected"?'':'<button class="btn sm bad" onclick="rejectReport('+r.id+')">Reject ticket</button>')+
+  '<button class="btn sm ghost" style="color:var(--bad);border-color:var(--bad)" onclick="deleteReport('+r.id+')">Delete ticket</button></div>';
  }
  h+='<h2>Progress</h2><div class="card">'+r.history.map(function(x){return '<div class="tl"><i></i><div><b>'+label(x.s)+'</b><div class="meta">'+fmt(x.at)+'</div></div></div>'}).join("")+'</div>';
  if(r.remarks.length)h+='<h2>Maintenance remarks</h2>'+r.remarks.map(function(x){return '<div class="pick note"><b>Maintenance:</b> '+esc(x.text)+'<div class="meta">'+fmt(x.at)+'</div></div>'}).join("");
@@ -433,6 +436,13 @@ function setStatus(id,s){
 function addRemark(id){
  var t=$("rk").value.trim();if(!t){$("er").textContent="Write a remark first.";return}
  once(function(){return api("PATCH","/api/reports/"+id,{remark:t}).then(function(r){upd(r);if($("rk"))$("rk").value="";toast("Remark added");draw()})});
+}
+function rejectReport(id){
+ var t=$("rk").value.trim();if(!t){$("er").textContent="Type the reason in the remark box, then tap Reject ticket.";return}
+ ask("Reject report #"+id+"? The student will see your reason.",[["Cancel",false],["Reject",true,function(){once(function(){return api("PATCH","/api/reports/"+id,{status:"rejected",remark:t}).then(function(r){upd(r);if($("rk"))$("rk").value="";toast("Ticket rejected");draw()})})}]]);
+}
+function deleteReport(id){
+ ask("Delete report #"+id+" permanently? This can't be undone.",[["Cancel",false],["Delete",true,function(){once(function(){return api("DELETE","/api/reports/"+id).then(function(){return load()}).then(function(){toast("Ticket deleted");goBack()})})}]]);
 }
 function merge(id){ask("Merge the duplicates into report #"+id+"? This can't be undone.",[["Cancel",false],["Merge",true,function(){doMerge(id)}]])}
 function doMerge(id){once(function(){
@@ -454,14 +464,14 @@ function vDash(){
  var R=db.reports,F=S.df;
  function n(f){return R.filter(f).length}
  var list=R.filter(function(r){
-  if(F.st==="open"?r.status==="resolved":F.st!=="all"&&r.status!==F.st)return false;
+  if(F.st==="open"?closed(r):F.st!=="all"&&r.status!==F.st)return false;
   if(F.ty!=="all"&&r.type!==F.ty)return false;
   if(F.bl!=="all"&&r.bld!==F.bl)return false;
   if(F.pr!=="all"&&(F.pr==="none"?r.prio:r.prio!==F.pr))return false;
   var q=F.q.toLowerCase();return !q||(r.type+" "+r.bld+" "+r.room+" "+r.desc+" "+r.owner).toLowerCase().indexOf(q)>-1;
- }).sort(function(a,b){return (a.status==="resolved")-(b.status==="resolved")||pw(a)-pw(b)||a.id-b.id});
+ }).sort(function(a,b){return closed(a)-closed(b)||pw(a)-pw(b)||a.id-b.id});
  return '<div class="stats">'+[["Submitted",n(function(r){return r.status==="submitted"}),"submitted"],["In progress",n(function(r){return r.status==="in_progress"}),"in_progress"],
-  ["High priority open",n(function(r){return r.prio==="high"&&r.status!=="resolved"}),null],["Resolved",n(function(r){return r.status==="resolved"}),"resolved"]].map(function(x){
+  ["High priority open",n(function(r){return r.prio==="high"&&!closed(r)}),null],["Resolved",n(function(r){return r.status==="resolved"}),"resolved"]].map(function(x){
   return '<button class="stat" '+(x[2]?'onclick="S.df.st=\''+x[2]+'\';S.df.pr=\'all\';draw()"':'onclick="S.df.st=\'open\';S.df.pr=\'high\';draw()"')+'><b>'+x[1]+'</b>'+x[0]+'</button>'}).join("")+'</div>'+
  '<input id="dq" placeholder="Search room, issue or email" value="'+esc(F.q)+'" oninput="S.df.q=this.value;draw(true)" style="margin-top:0">'+
  '<div class="filters" style="grid-template-columns:1fr 1fr">'+sel("ty","ty","Issue",TYPES.map(function(t){return [t[0],t[0]]}))+sel("bl","bl","Building",BLDGS.map(function(b){return [b,b]}))+'</div>'+
@@ -474,7 +484,7 @@ function vHistory(){
  var rec=Object.keys(g).filter(function(k){return g[k].length>1}).sort(function(a,b){return g[b].length-g[a].length});
  var q=S.hq.toLowerCase(),all=db.reports.filter(function(r){return !q||(r.type+" "+r.bld+" "+r.room+" "+r.owner+" "+label(r.status)).toLowerCase().indexOf(q)>-1}).sort(function(a,b){return b.id-a.id});
  return '<h2 style="margin-top:0">Recurring problems</h2>'+(rec.length?rec.map(function(k){var x=g[k][0];
-  return '<div class="card"><b>'+ico(x.type)+' '+esc(x.type)+' - '+esc(x.room)+'</b><div class="meta">'+esc(x.bld)+' • reported '+g[k].length+' times ('+g[k].filter(function(r){return r.status!=="resolved"}).length+' still open)</div>'+
+  return '<div class="card"><b>'+ico(x.type)+' '+esc(x.type)+' - '+esc(x.room)+'</b><div class="meta">'+esc(x.bld)+' • reported '+g[k].length+' times ('+g[k].filter(function(r){return !closed(r)}).length+' still open)</div>'+
   '<div class="meta">Reports: '+g[k].map(function(r){return '<a href="#" onclick="go(\'detail\','+r.id+');return false" style="color:var(--navy)">#'+r.id+'</a>'}).join(", ")+'</div></div>'}).join(""):'<div class="meta">No repeated issues yet.</div>')+
  '<h2>All records</h2><input id="hq" placeholder="Search issue, room, email or status" value="'+esc(S.hq)+'" oninput="S.hq=this.value;draw(true)">'+
  (all.length?all.map(card).join(""):'<div class="empty">'+(db.reports.length?'No records match.':'No issues reported')+'</div>');
@@ -511,7 +521,7 @@ function draw(keepFocus){
  var u=unread(),staff=S.user.staff,
   tabs=[["notifs","Alerts",ICONS.bell,"setNav('notifs')",v==="notifs"],["home","Home",ICONS.home,"setNav(home())",v===home()],["menu","Menu",ICONS.menu,"setNav('menu')",v==="menu"||v==="history"||v==="profile"||v==="account"]],
   cur=staff?S.df.st:S.sf,showPills=(v==="dash"||v==="mine"),
-  P=[["all","All"],["submitted","Submitted"],["in_progress","In Progress"],["resolved","Resolved"]];
+  P=[["all","All"],["submitted","Submitted"],["in_progress","In Progress"],["resolved","Resolved"],["rejected","Rejected"]];
  var enter=S._lv!==v;S._lv=v;a.className=enter?"enter":"";
  a.innerHTML=(navigator.onLine?'':'<div id="offline">You are offline. Reports cannot be submitted.</div>')+
  '<header><div class="top"><button class="who" onclick="openProfile()" aria-label="Edit profile">'+avatar(S.user.photo,"av")+'<span class="nm">'+esc(S.user.name)+'</span></button></div>'+

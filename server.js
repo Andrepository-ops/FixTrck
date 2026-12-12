@@ -24,12 +24,13 @@ const EMAIL_DOMAIN = '@xu.edu.ph';
 
 const TYPES = ['Chair', 'Light', 'Aircon', 'Outlet', 'Projector', 'Wi-Fi', 'Other'];
 const PRIOS = ['low', 'medium', 'high'];
-const STATUSES = ['submitted', 'in_progress', 'resolved'];
+const STATUSES = ['submitted', 'in_progress', 'resolved', 'rejected'];
 
 const LABEL = {
   submitted: 'Submitted',
   in_progress: 'In Progress',
   resolved: 'Resolved',
+  rejected: 'Rejected',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
@@ -66,7 +67,9 @@ const validEmail = (e) =>
 
 const validPhoto = (p) =>
   typeof p === 'string' &&
-  (p === '' || (p.startsWith('data:image/') && p.length < 1500000));
+  (p === '' ||
+    (p.length < 1500000 &&
+      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(p)));
 
 const pub = (u) => ({
   email: u.email,
@@ -111,21 +114,29 @@ async function notify(to, rid, text) {
 
 /* ---------- duplicate reports ---------- */
 
+const CLOSED = ['resolved', 'rejected'];
+
+// "305" and "Room 305" count as the same place (same rule as the app).
+const roomKey = (x) =>
+  x.toLowerCase().replace(/\b(room|rm)(?![a-z])/g, '').replace(/[^a-z0-9]/g, '');
+
 async function findDups(r) {
-  if (r.status === 'resolved') return [];
+  if (CLOSED.includes(r.status) || r.type === 'Other' || r.bld === 'Other') {
+    return [];
+  }
 
   const same = await col('reports')
     .find({
       type: r.type,
       bld: r.bld,
-      status: { $ne: 'resolved' },
+      status: { $nin: CLOSED },
       id: { $ne: r.id },
     })
     .toArray();
 
-  const key = r.room.trim().toLowerCase();
+  const key = roomKey(r.room);
 
-  return same.filter((o) => o.room.trim().toLowerCase() === key);
+  return same.filter((o) => roomKey(o.room) === key);
 }
 
 /* ---------- authentication middleware ----------
@@ -420,6 +431,10 @@ app.patch('/api/reports/:id', auth, staffOnly, wrap(async (req, res) => {
 
   const now = new Date().toISOString();
 
+  if (status === 'rejected' && r.status !== 'rejected' && !clean(remark, 500)) {
+    return bad(res, 'Give a reason for rejecting this report.');
+  }
+
   const $set = {};
   const $push = {};
   const notes = [];
@@ -476,6 +491,22 @@ app.patch('/api/reports/:id', auth, staffOnly, wrap(async (req, res) => {
   }
 
   res.json(out(await col('reports').findOne({ id })));
+}));
+
+/* DELETE REPORT (admin only) */
+
+app.delete('/api/reports/:id', auth, staffOnly, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+
+  const r = await col('reports').deleteOne({ id });
+
+  if (!r.deletedCount) {
+    return bad(res, 'Report not found.', 404);
+  }
+
+  await col('notifications').deleteMany({ rid: id });
+
+  res.json({ ok: true });
 }));
 
 /* MERGE DUPLICATE REPORTS */

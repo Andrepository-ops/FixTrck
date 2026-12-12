@@ -172,7 +172,7 @@ function ago(h){return new Date(Date.now()-h*3600000).toISOString()}
 var db={reports:[],notifs:[]};
 
 /* ===== API (MongoDB backend) ===== */
-var API_URL="https://YOUR-API.onrender.com"; /* <- change to your deployed backend URL (no trailing slash) */
+var API_URL="https://fixtrck.onrender.com"; 
 var KEY_TOKEN="fixtrck.token";
 function api(method,path,body){
  var h={"Content-Type":"application/json"},t=localStorage.getItem(KEY_TOKEN);
@@ -277,14 +277,14 @@ function saveProfile(){
 }
 function setRole(r){S.role=r;S.reg=false;draw()}
 function vLogin(){
- var adm=S.role!=="student",rl=S.role==="staff"?"Staff":"Admin";
+ var adm=S.role!=="student",rl="Admin";
  function tab(r,t){return '<button class="'+(S.role===r?'on':'')+'" aria-pressed="'+(S.role===r)+'" onclick="setRole(\''+r+'\')">'+t+'</button>'}
  return '<div class="login"><div class="lcard"><div class="logo"><span>FIX</span>TRCK</div>'+
- '<p class="tag-line">'+(adm?(S.role==="staff"?'Campus staff: log in to handle and update reports':'Maintenance admin: log in to manage campus reports'):'Want to report broken campus equipments? Log in or Sign Up')+'</p>'+
+ '<p class="tag-line">'+(adm?'Maintenance admin: log in to manage campus reports':'Want to report broken campus equipments? Log in or Sign Up')+'</p>'+
  '<div class="lform">'+
- '<div class="seg">'+tab("student","Student")+tab("staff","Staff")+tab("admin","Admin")+'</div>'+
+ '<div class="seg">'+tab("student","Student")+tab("admin","Admin")+'</div>'+
  (S.reg?'<label>Full name</label><input id="nm" autocomplete="name">':'')+
- '<label>'+(adm?rl+' email':'School email')+'</label><input id="em" type="email" placeholder="'+(adm?(S.role==="staff"?'staff':'maintenance'):'name')+EMAIL_DOMAIN+'" autocomplete="email">'+
+ '<label>'+(adm?rl+' email':'School email')+'</label><input id="em" type="email" placeholder="'+(adm?'maintenance':'name')+EMAIL_DOMAIN+'" autocomplete="email">'+
  '<label>Password</label><input id="pw" type="password">'+
  '<div class="err" id="er"></div>'+
  '<button class="btn" onclick="doAuth()">'+(S.reg?'Create account':(adm?'Log in as '+rl:'Log in as Student'))+'</button>'+

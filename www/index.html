@@ -18,7 +18,7 @@ body{font:15px/1.45 var(--font);background:var(--page);color:var(--ink)}
 /* header: avatar, burger, logo, top tabs */
 header{flex:none;position:relative;z-index:6;background:var(--surface);padding:calc(12px + env(safe-area-inset-top,0px)) 16px 0}
 .top{display:flex;align-items:center;min-height:44px}
-.who{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;color:var(--primary);background:none;border:0;padding:0;font-family:inherit;cursor:pointer}
+.who{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;font-weight:800;font-size:16px;color:var(--primary);background:none;border:0;padding:0;font-family:inherit;cursor:pointer}
 .av{width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover;display:block}
 .pfp{width:110px;height:110px;border-radius:50%;object-fit:cover;display:block;margin:4px auto 12px;background:#b3b3b3}
 .pfp-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
@@ -150,9 +150,42 @@ header{border-bottom:1px solid var(--line)}
 .card.unread{border-left:6px solid var(--accent)}
 .types button.on{border-color:var(--primary)}
 .logo span{border-bottom:3px solid var(--accent)}
-@media (prefers-reduced-motion:reduce){
- *{transition:none!important;animation:none!important}
-}
+/* ===== v2: header layout (name no longer collides with logo) ===== */
+header{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px}
+.top{flex:1 1 0;min-width:0}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+header .logo{position:static;transform:none;top:auto;left:auto;flex:none;margin:0;font-size:28px;white-space:nowrap}
+.tabs{flex:0 0 calc(100% + 32px);margin:12px -16px 0}
+@media (max-width:360px){header .logo{font-size:24px}.nm{font-size:14px}}
+
+/* ===== v2: smaller add button, no dead space below it ===== */
+.bar{height:calc(16px + min(env(safe-area-inset-bottom,0px),12px))}
+.bar.has{height:calc(48px + min(env(safe-area-inset-bottom,0px),12px))}
+.add{top:-22px;width:60px;height:60px;border-radius:20px;border-width:4px}
+.add svg{width:30px;height:30px}
+main{padding-bottom:44px}
+
+/* ===== v2: animations that also work on touch screens ===== */
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes pop{0%{transform:scale(.55);opacity:0}60%{transform:scale(1.14);opacity:1}100%{transform:scale(1)}}
+@keyframes addpop{0%{transform:translateX(-50%) scale(.5);opacity:0}60%{transform:translateX(-50%) scale(1.12);opacity:1}100%{transform:translateX(-50%) scale(1)}}
+#app.enter main>*{animation:rise .4s cubic-bezier(.22,.9,.3,1) backwards}
+#app.enter main>*:nth-child(2){animation-delay:.05s}
+#app.enter main>*:nth-child(3){animation-delay:.10s}
+#app.enter main>*:nth-child(4){animation-delay:.15s}
+#app.enter main>*:nth-child(5){animation-delay:.20s}
+#app.enter main>*:nth-child(6){animation-delay:.25s}
+#app.enter main>*:nth-child(n+7){animation-delay:.30s}
+#app.enter .pills{animation:fadein .35s ease backwards}
+#app.enter .tabs button.on svg{animation:pop .45s cubic-bezier(.34,1.56,.64,1) backwards}
+#app.enter .add{animation:addpop .5s cubic-bezier(.34,1.56,.64,1) .1s backwards}
+.lcard{animation:rise .5s cubic-bezier(.22,.9,.3,1) backwards}
+.mback{animation:fadein .2s ease}
+.mbox{animation:pop .32s cubic-bezier(.34,1.56,.64,1) backwards}
+.tabs button:active{background:rgba(27,58,107,.10)}
+.tabs button:active svg{transform:scale(.85)}
+
 </style>
 </head>
 <body>
@@ -456,15 +489,16 @@ var ICONS={
 var TITLES={mine:"My reports",post:"New report",notifs:"Alerts",dash:"Maintenance dashboard",history:"History & records",detail:"Report details"};
 function draw(keepFocus){
  var a=$("app"),v=S.view;
- if(!S.user){a.innerHTML=S.boot?'<div class="login"><div class="lcard"><div class="logo"><span>FIX</span>TRCK</div><p class="tag-line">Connecting...</p></div></div>':vLogin();return}
+ if(!S.user){a.className="";S._lv=null;a.innerHTML=S.boot?'<div class="login"><div class="lcard"><div class="logo"><span>FIX</span>TRCK</div><p class="tag-line">Connecting...</p></div></div>':vLogin();return}
  var sub=v==="detail"||v==="profile"||v==="account",ae=document.activeElement,pos=ae&&ae.id,st=pos&&ae.selectionStart;
  var body={mine:vMine,post:vPost,notifs:vNotifs,dash:vDash,history:vHistory,detail:vDetail,profile:vProfile,account:vAccount,menu:vMenu}[v]();
  var u=unread(),staff=S.user.staff,
   tabs=[["notifs","Alerts",ICONS.bell,"setNav('notifs')",v==="notifs"],["home","Home",ICONS.home,"setNav(home())",v===home()],["menu","Menu",ICONS.menu,"setNav('menu')",v==="menu"||v==="history"||v==="profile"||v==="account"]],
   cur=staff?S.df.st:S.sf,showPills=(v==="dash"||v==="mine"),
   P=[["all","All"],["submitted","Submitted"],["in_progress","In Progress"],["resolved","Resolved"]];
+ var enter=S._lv!==v;S._lv=v;a.className=enter?"enter":"";
  a.innerHTML=(navigator.onLine?'':'<div id="offline">You are offline. Reports cannot be submitted.</div>')+
- '<header><div class="top"><button class="who" onclick="openProfile()" aria-label="Edit profile">'+avatar(S.user.photo,"av")+esc(S.user.name)+'</button></div>'+
+ '<header><div class="top"><button class="who" onclick="openProfile()" aria-label="Edit profile">'+avatar(S.user.photo,"av")+'<span class="nm">'+esc(S.user.name)+'</span></button></div>'+
  '<div class="logo"><span>FIX</span>TRCK</div>'+
   '<div class="tabs">'+tabs.map(function(t){return '<button class="'+(t[4]?'on':'')+'" onclick="'+t[3]+'" aria-label="'+t[1]+'">'+t[2]+(t[0]==="notifs"&&u?'<span class="dot">'+u+'</span>':'')+'</button>'}).join("")+'</div></header>'+
  '<div class="stage">'+(showPills?'<div class="pills">'+P.map(function(p){return '<button class="'+(cur===p[0]?'on':'')+'" onclick="'+(staff?'S.df.st':'S.sf')+'=\''+p[0]+'\';draw()">'+p[1]+'</button>'}).join("")+'</div>':'')+

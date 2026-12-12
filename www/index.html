@@ -210,21 +210,27 @@ var KEY_TOKEN="fixtrck.token";
 function api(method,path,body){
  var h={"Content-Type":"application/json"},t=localStorage.getItem(KEY_TOKEN);
  if(t)h.Authorization="Bearer "+t;
- return fetch(API_URL+path,{method:method,headers:h,body:body?JSON.stringify(body):undefined}).then(function(r){
+ var c=new AbortController();setTimeout(function(){c.abort()},60000);
+ return fetch(API_URL+path,{signal:c.signal,method:method,headers:h,body:body?JSON.stringify(body):undefined}).then(function(r){
   return r.json().catch(function(){return{}}).then(function(j){
    if(!r.ok){var e=new Error(j.error||"Something went wrong.");e.status=r.status;throw e}
    return j});
  },function(){throw new Error("Can't reach the server. Check your internet connection.")});
 }
+function endSession(){
+ localStorage.removeItem(KEY_TOKEN);db.reports=[];db.notifs=[];draft={};
+ S.user=null;S.view="login";S.photo="";S.ptype="";S.sf="all";S.df={st:"all",ty:"all",bl:"all",pr:"all",q:""};S.hq="";S.sel=null;S.hist=[];S.ppic=S.pname=undefined;$("modal").innerHTML="";
+}
+function once(fn){if(S.busy)return;S.busy=true;fn().catch(function(e){fail(e)}).then(function(){S.busy=false})}
 function fail(e,el){
- if(e.status===401&&S.user){localStorage.removeItem(KEY_TOKEN);S.user=null;S.view="login";db.reports=[];db.notifs=[];draw();toast("Session expired. Please log in again.");return}
+ if(e.status===401&&S.user){endSession();draw();toast("Session expired. Please log in again.");return}
  if(el)el.textContent=e.message;else toast(e.message);
 }
 function load(){
  return Promise.all([api("GET","/api/reports"),api("GET","/api/notifications")]).then(function(r){db.reports=r[0];db.notifs=r[1]});
 }
 function upd(r){for(var i=0;i<db.reports.length;i++)if(db.reports[i].id===r.id){db.reports[i]=r;return}}
-var S={user:null,boot:false,view:"login",role:"student",reg:false,sel:null,back:"home",sf:"all",ptype:"Aircon",photo:"",
+var S={user:null,boot:false,view:"login",role:"student",reg:false,sel:null,hist:[],sf:"all",ptype:"",photo:"",
  atab:"dash",df:{st:"all",ty:"all",bl:"all",pr:"all",q:""},hq:""};
 
 /* ===== Helpers ===== */
@@ -236,17 +242,21 @@ function ico(t){var x=TYPES.filter(function(a){return a[0]===t})[0];return x?x[1
 function fmt(iso){var d=new Date(iso);return d.toLocaleDateString("en-PH",{month:"short",day:"numeric"})+", "+d.toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"})}
 function rep(id){return db.reports.filter(function(r){return r.id==id})[0]}
 function home(){return S.user&&S.user.staff?"dash":"mine"}
-function go(v,id){S.menu=false;if(v==="detail")S.back=S.view==="detail"?S.back:S.view;if(id!==undefined)S.sel=id;S.view=v;draw()}
-function setNav(t){S.menu=false;S.view=t;draw()}
+function push(){S.hist.push({v:S.view,sel:S.sel})}
+function goBack(){var p=S.hist.pop();S.menu=false;S.view=p?p.v:home();if(p)S.sel=p.sel;draw()}
+function go(v,id){S.menu=false;if(v==="detail")push();if(id!==undefined)S.sel=id;S.view=v;draw()}
+function setNav(t){S.menu=false;S.hist=[];S.view=t;draw()}
 function unread(){return db.notifs.filter(function(n){return n.to===S.user.email&&!n.read}).length}
-function same(a,b){return a.type===b.type&&a.bld===b.bld&&a.room.trim().toLowerCase()===b.room.trim().toLowerCase()}
+function roomKey(x){return x.toLowerCase().replace(/\b(room|rm)(?![a-z])/g,"").replace(/[^a-z0-9]/g,"")}
+function same(a,b){return a.type!=="Other"&&a.bld!=="Other"&&a.type===b.type&&a.bld===b.bld&&roomKey(a.room)===roomKey(b.room)}
 function dups(r){return r.status==="resolved"?[]:db.reports.filter(function(o){return o.id!==r.id&&o.status!=="resolved"&&same(o,r)})}
 function pw(r){return{high:0,medium:1,low:2}[r.prio]!==undefined?{high:0,medium:1,low:2}[r.prio]:3}
 
 /* ===== Views ===== */
 var AVATAR_SVG='<svg class="%C" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#b3b3b3"/><circle cx="14" cy="11" r="5" fill="#e8e8e8"/><path d="M4 25c1-6 6-8 10-8s9 2 10 8z" fill="#e8e8e8"/></svg>';
-function avatar(src,cls){return src?'<img class="'+cls+'" src="'+src+'" alt="">':AVATAR_SVG.replace("%C",cls)}
-function openProfile(){S.menu=false;if(S.view!=="profile")S.back=S.view;S.ppic=undefined;S.pname=undefined;S.view="profile";draw()}
+function safeImg(x){return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(x)?x:""}
+function avatar(src,cls){src=safeImg(src);return src?'<img class="'+cls+'" src="'+src+'" alt="">':AVATAR_SVG.replace("%C",cls)}
+function openProfile(){S.menu=false;if(S.view!=="profile")push();S.ppic=undefined;S.pname=undefined;S.view="profile";draw()}
 function vProfile(){
  var u=S.user,pic=S.ppic!==undefined?S.ppic:u.photo,nm=S.pname!==undefined?S.pname:u.name;
  return '<div class="card"><h2 style="margin-top:0">Edit profile</h2>'+avatar(pic,"pfp")+
@@ -263,7 +273,7 @@ function vMenu(){
   (u.staff?row("History & records","setNav('history')"):'')+
   row("Edit profile","openProfile()")+row("Account settings","openAccount()")+row("Log out","askLogout()");
 }
-function openAccount(){S.menu=false;if(S.view!=="account")S.back=S.view;S.view="account";draw()}
+function openAccount(){S.menu=false;if(S.view!=="account")push();S.view="account";draw()}
 function vAccount(){
  var u=S.user;
  return '<div class="card"><h2 style="margin-top:0">Change email</h2>'+
@@ -283,7 +293,7 @@ function saveEmail(){
  if(e===old){er.textContent="That is already your email.";return}
  if(p.length<6){er.textContent="Enter your current password (at least 6 characters).";return}
  er.textContent="Saving...";
- api("POST","/api/me/email",{email:e,password:p}).then(function(r){S.user=r.user;return load()}).then(function(){toast("Email updated");draw()}).catch(function(x){fail(x,er)});
+ api("POST","/api/me/email",{email:e,password:p}).then(function(r){S.user=r.user;return load()}).then(function(){toast("Email updated");$("ne").value=$("ep").value="";draw()}).catch(function(x){fail(x,er)});
 }
 function savePass(){
  var c=$("cp").value,n=$("np").value,f=$("cf").value,er=$("er2");
@@ -292,11 +302,11 @@ function savePass(){
  if(n===c){er.textContent="New password must be different from the current one.";return}
  if(n!==f){er.textContent="New passwords do not match.";return}
  er.textContent="Saving...";
- api("POST","/api/me/password",{current:c,next:n}).then(function(){toast("Password updated");draw()}).catch(function(x){fail(x,er)});
+ api("POST","/api/me/password",{current:c,next:n}).then(function(){toast("Password updated");["cp","np","cf"].forEach(function(k){if($(k))$(k).value=""});draw()}).catch(function(x){fail(x,er)});
 }
 function pickAvatar(inp){
  var f=inp.files[0];if(!f)return;S.pname=$("pn").value;var rd=new FileReader();
- rd.onload=function(){var im=new Image();im.onload=function(){
+ rd.onload=function(){var im=new Image();im.onerror=function(){toast("Couldn't read that image. Try a JPG or PNG.")};im.onload=function(){
   var side=Math.min(im.width,im.height),c=document.createElement("canvas");c.width=c.height=256;
   c.getContext("2d").drawImage(im,(im.width-side)/2,(im.height-side)/2,side,side,0,0,256,256);
   S.ppic=c.toDataURL("image/jpeg",.8);draw()};im.src=rd.result};
@@ -306,7 +316,7 @@ function saveProfile(){
  var n=$("pn").value.trim(),er=$("er");if(!n){er.textContent="Name can't be empty.";return}
  var body={name:n};if(S.ppic!==undefined)body.photo=S.ppic;
  er.textContent="Saving...";
- api("PATCH","/api/me",body).then(function(r){S.user=r.user;toast("Profile updated");go(S.back||home())}).catch(function(x){fail(x,er)});
+ api("PATCH","/api/me",body).then(function(r){S.user=r.user;toast("Profile updated");goBack()}).catch(function(x){fail(x,er)});
 }
 function setRole(r){S.role=r;S.reg=false;draw()}
 function vLogin(){
@@ -329,8 +339,9 @@ function vLogin(){
 }
 function doAuth(){
  var e=$("em").value.trim().toLowerCase(),p=$("pw").value,er=$("er");
- if(e.slice(-EMAIL_DOMAIN.length)!==EMAIL_DOMAIN){er.textContent="Use your school email ending in "+EMAIL_DOMAIN;return}
+ if(e.slice(-EMAIL_DOMAIN.length)!==EMAIL_DOMAIN||e.length<=EMAIL_DOMAIN.length){er.textContent="Use your school email ending in "+EMAIL_DOMAIN;return}
  if(p.length<6){er.textContent="Password must be at least 6 characters";return}
+ if(S.reg&&!$("nm").value.trim()){er.textContent="Enter your full name.";return}
  if(S.busy)return;S.busy=true;
  er.textContent="Connecting...";
  var body={email:e,password:p,role:S.role};if(S.reg)body.name=$("nm").value.trim();
@@ -345,7 +356,7 @@ function tags(r,staff){
 }
 function card(r){
  var st=S.user.staff;
- return '<div class="card item" onclick="go(\'detail\','+r.id+')"><div class="thumb">'+(r.photo?'<img class="thumb" src="'+r.photo+'" alt="">':ico(r.type))+'</div><div style="min-width:0">'+
+ return '<div class="card item" onclick="go(\'detail\','+r.id+')"><div class="thumb">'+(safeImg(r.photo)?'<img class="thumb" src="'+safeImg(r.photo)+'" alt="">':ico(r.type))+'</div><div style="min-width:0">'+
  '<h3>'+esc(r.type)+' - '+esc(r.bld)+'</h3><div class="meta" style="margin-bottom:3px">'+esc(r.room)+'</div>'+tags(r,st)+
  '<div class="meta" style="margin-top:3px">#'+r.id+' • '+fmt(r.history[0].at)+(st?' • '+esc(r.owner):'')+'</div></div></div>';
 }
@@ -363,18 +374,18 @@ function vPost(){
  '<label>Room / exact location</label><input id="rm" placeholder="e.g. Room 305">'+
  '<label>Description</label><textarea id="de" rows="3" placeholder="What is wrong? Since when? Anything unsafe?"></textarea>'+
  '<label>Photo (optional)</label><input id="ph" type="file" accept="image/*" onchange="pickPhoto(this)">'+
- (S.photo?'<img class="photo" src="'+S.photo+'" alt="Preview">':'')+
+ (S.photo?'<img class="photo" src="'+S.photo+'" alt="Preview"><button class="btn sm ghost" style="margin:0 0 12px" onclick="S.photo=\'\';$(\'ph\').value=\'\';draw()">Remove photo</button>':'')+
  '<div class="err" id="er"></div><button class="btn" onclick="sendReport()">Submit report</button>'+
  '<button class="btn cancel" onclick="askCancel()">Cancel</button>'+
  '<p class="meta" style="margin-top:8px">Maintenance will review it and you will get an alert when the status changes.</p>';
 }
 function backToDash(){
  var filled=($("rm")&&$("rm").value.trim())||($("de")&&$("de").value.trim())||S.photo;
- if(filled)askCancel();else{draft={};S.photo="";setNav(home())}
+ if(filled)askCancel();else{draft={};S.photo="";S.ptype="";setNav(home())}
 }
 function pickPhoto(inp){
  var f=inp.files[0];if(!f)return;var rd=new FileReader();
- rd.onload=function(){var im=new Image();im.onload=function(){
+ rd.onload=function(){var im=new Image();im.onerror=function(){toast("Couldn't read that image. Try a JPG or PNG.")};im.onload=function(){
   var w=Math.min(800,im.width),c=document.createElement("canvas");c.width=w;c.height=im.height*(w/im.width);
   c.getContext("2d").drawImage(im,0,0,c.width,c.height);S.photo=c.toDataURL("image/jpeg",.7);keep();draw(true)};im.src=rd.result};
  rd.readAsDataURL(f);
@@ -383,20 +394,21 @@ var draft={};
 function keep(){["bl","rm","de"].forEach(function(k){if($(k))draft[k]=$(k).value})}
 function sendReport(){
  var rm=$("rm").value.trim(),de=$("de").value.trim(),er=$("er");
+ if(!S.ptype){er.textContent="Choose an issue type.";return}
  if(!rm){er.textContent="Enter the room or exact location.";return}
  if(de.length<5){er.textContent="Add a short description (at least 5 characters).";return}
  if(!navigator.onLine){er.textContent="No internet connection. Reports cannot be submitted offline.";return}
  if(S.busy)return;S.busy=true;
  er.textContent="Submitting...";
  api("POST","/api/reports",{type:S.ptype,bld:$("bl").value,room:rm,desc:de,photo:S.photo}).then(function(x){
-  S.photo="";draft={};toast(x.duplicate?"Submitted. A similar report exists, staff will merge them.":"Report submitted.");
+  S.photo="";S.ptype="";draft={};toast(x.duplicate?"Submitted. A similar report exists, staff will merge them.":"Report submitted.");
   return load().then(function(){setNav("mine")});
  }).catch(function(e){fail(e,er)}).then(function(){S.busy=false});
 }
 function vDetail(){
  var r=rep(S.sel);if(!r)return '<div class="empty">Report not found.</div>';
  var st=S.user.staff,d=dups(r),h='';
- h+=(r.photo?'<img class="photo" src="'+r.photo+'" alt="">':'')+
+ h+=(safeImg(r.photo)?'<img class="photo" src="'+safeImg(r.photo)+'" alt="">':'')+
  '<div class="card"><h2 style="margin-top:0">'+ico(r.type)+' '+esc(r.type)+'</h2>'+tags(r,false)+
  '<p style="margin:10px 0">'+esc(r.desc)+'</p><div class="meta">Building: '+esc(r.bld)+'<br>Room: '+esc(r.room)+'<br>Reported by: '+esc(r.owner)+'<br>Report #'+r.id+'</div></div>';
  if(st){
@@ -412,28 +424,29 @@ function vDetail(){
  return h;
 }
 function setPrio(id,p){
- api("PATCH","/api/reports/"+id,{prio:p}).then(function(r){upd(r);toast("Priority set to "+label(p));draw()}).catch(fail);
+ once(function(){return api("PATCH","/api/reports/"+id,{prio:p}).then(function(r){upd(r);toast("Priority set to "+label(p));draw()})});
 }
 function setStatus(id,s){
  var r=rep(id);if(r.status===s)return;
- api("PATCH","/api/reports/"+id,{status:s}).then(function(r){upd(r);toast("Status updated, student notified");draw()}).catch(fail);
+ once(function(){return api("PATCH","/api/reports/"+id,{status:s}).then(function(r){upd(r);toast("Status updated, student notified");draw()})});
 }
 function addRemark(id){
  var t=$("rk").value.trim();if(!t){$("er").textContent="Write a remark first.";return}
- api("PATCH","/api/reports/"+id,{remark:t}).then(function(r){upd(r);toast("Remark added");draw()}).catch(function(e){fail(e,$("er"))});
+ once(function(){return api("PATCH","/api/reports/"+id,{remark:t}).then(function(r){upd(r);if($("rk"))$("rk").value="";toast("Remark added");draw()})});
 }
-function merge(id){
- api("POST","/api/reports/"+id+"/merge").then(function(r){
+function merge(id){ask("Merge the duplicates into report #"+id+"? This can't be undone.",[["Cancel",false],["Merge",true,function(){doMerge(id)}]])}
+function doMerge(id){once(function(){
+ return api("POST","/api/reports/"+id+"/merge").then(function(r){
   return load().then(function(){toast(r.merged+" duplicate"+(r.merged===1?"":"s")+" merged");draw()});
- }).catch(fail);
-}
+ });
+})}
 function vNotifs(){
  var ns=db.notifs.filter(function(n){return n.to===S.user.email}).sort(function(a,b){return b.id-a.id});
  return (ns.length?'<button class="btn sm ghost" style="margin:0 0 10px" onclick="readAll()">Mark all as read</button>':'')+
  (ns.length?ns.map(function(n){return '<div class="card item '+(n.read?'':'unread')+'" onclick="openNotif('+n.id+')"><div><div>'+esc(n.text)+'</div><div class="meta">'+fmt(n.at)+'</div></div></div>'}).join(""):'<div class="empty">No alerts yet. You will be notified when a report status changes.</div>');
 }
 function readAll(){api("POST","/api/notifications/read-all").then(function(){db.notifs.forEach(function(n){n.read=true});draw()}).catch(fail)}
-function openNotif(id){var n=db.notifs.filter(function(x){return x.id===id})[0];if(!n.read){n.read=true;api("POST","/api/notifications/"+id+"/read").catch(function(){})}S.back="notifs";S.sel=n.rid;S.view="detail";draw()}
+function openNotif(id){var n=db.notifs.filter(function(x){return x.id===id})[0];if(!n.read){n.read=true;api("POST","/api/notifications/"+id+"/read").catch(function(){})}push();S.sel=n.rid;S.view="detail";draw()}
 function sel(id,key,all,opts){
  return '<select aria-label="'+all+'" onchange="S.df.'+key+'=this.value;draw()"><option value="all">'+all+'</option>'+opts.map(function(o){var v=o[0],l=o[1];return '<option value="'+esc(v)+'"'+(S.df[key]===v?' selected':'')+'>'+esc(l)+'</option>'}).join("")+'</select>';
 }
@@ -441,7 +454,7 @@ function vDash(){
  var R=db.reports,F=S.df;
  function n(f){return R.filter(f).length}
  var list=R.filter(function(r){
-  if(F.st!=="all"&&r.status!==F.st)return false;
+  if(F.st==="open"?r.status==="resolved":F.st!=="all"&&r.status!==F.st)return false;
   if(F.ty!=="all"&&r.type!==F.ty)return false;
   if(F.bl!=="all"&&r.bld!==F.bl)return false;
   if(F.pr!=="all"&&(F.pr==="none"?r.prio:r.prio!==F.pr))return false;
@@ -449,15 +462,15 @@ function vDash(){
  }).sort(function(a,b){return (a.status==="resolved")-(b.status==="resolved")||pw(a)-pw(b)||a.id-b.id});
  return '<div class="stats">'+[["Submitted",n(function(r){return r.status==="submitted"}),"submitted"],["In progress",n(function(r){return r.status==="in_progress"}),"in_progress"],
   ["High priority open",n(function(r){return r.prio==="high"&&r.status!=="resolved"}),null],["Resolved",n(function(r){return r.status==="resolved"}),"resolved"]].map(function(x){
-  return '<button class="stat" '+(x[2]?'onclick="S.df.st=\''+x[2]+'\';draw()"':'onclick="S.df.st=\'all\';S.df.pr=\'high\';draw()"')+'><b>'+x[1]+'</b>'+x[0]+'</button>'}).join("")+'</div>'+
+  return '<button class="stat" '+(x[2]?'onclick="S.df.st=\''+x[2]+'\';S.df.pr=\'all\';draw()"':'onclick="S.df.st=\'open\';S.df.pr=\'high\';draw()"')+'><b>'+x[1]+'</b>'+x[0]+'</button>'}).join("")+'</div>'+
  '<input id="dq" placeholder="Search room, issue or email" value="'+esc(F.q)+'" oninput="S.df.q=this.value;draw(true)" style="margin-top:0">'+
  '<div class="filters" style="grid-template-columns:1fr 1fr">'+sel("ty","ty","Issue",TYPES.map(function(t){return [t[0],t[0]]}))+sel("bl","bl","Building",BLDGS.map(function(b){return [b,b]}))+'</div>'+
  '<div class="filters" style="grid-template-columns:1fr 2fr">'+sel("pr","pr","Priority",[["high","High"],["medium","Medium"],["low","Low"],["none","Unassigned"]])+
- '<button class="btn sm ghost" style="margin:0 0 8px;padding:8px" onclick="S.df={st:\'all\',ty:\'all\',bl:\'all\',pr:\'all\',q:\'\'};draw()">Clear filters</button></div>'+
+ '<button class="btn sm ghost" style="margin:0 0 8px;padding:8px" onclick="S.df={st:\'all\',ty:\'all\',bl:\'all\',pr:\'all\',q:\'\'};$(\'dq\').value=\'\';draw()">Clear filters</button></div>'+
  (list.length?list.map(card).join(""):'<div class="empty">'+(R.length?'No reports match these filters.':'No issues reported')+'</div>');
 }
 function vHistory(){
- var g={};db.reports.forEach(function(r){var k=r.type+"|"+r.bld+"|"+r.room.trim().toLowerCase();(g[k]=g[k]||[]).push(r)});
+ var g={};db.reports.forEach(function(r){if(r.type==="Other"||r.bld==="Other")return;var k=r.type+"|"+r.bld+"|"+roomKey(r.room);(g[k]=g[k]||[]).push(r)});
  var rec=Object.keys(g).filter(function(k){return g[k].length>1}).sort(function(a,b){return g[b].length-g[a].length});
  var q=S.hq.toLowerCase(),all=db.reports.filter(function(r){return !q||(r.type+" "+r.bld+" "+r.room+" "+r.owner+" "+label(r.status)).toLowerCase().indexOf(q)>-1}).sort(function(a,b){return b.id-a.id});
  return '<h2 style="margin-top:0">Recurring problems</h2>'+(rec.length?rec.map(function(k){var x=g[k][0];
@@ -477,8 +490,8 @@ function ask(msg,btns){
  var f=m.querySelector(".btn.ghost");if(f)f.focus();
 }
 function closeAsk(){$("modal").innerHTML=""}
-function askLogout(){S.menu=false;draw();ask("Are you sure you want to log out?",[["Log out",true,function(){localStorage.removeItem(KEY_TOKEN);db.reports=[];db.notifs=[];S.user=null;S.view="login";draw()}],["Cancel",false]])}
-function askCancel(){ask("Are you sure you want to cancel? Your report will not be saved.",[["Cancel",false],["Exit",true,function(){draft={};S.photo="";setNav(home())}]])}
+function askLogout(){S.menu=false;draw();ask("Are you sure you want to log out?",[["Log out",true,function(){endSession();draw()}],["Cancel",false]])}
+function askCancel(){ask("Are you sure you want to cancel? Your report will not be saved.",[["Cancel",false],["Exit",true,function(){draft={};S.photo="";S.ptype="";setNav(home())}]])}
 
 /* ===== Shell ===== */
 var ICONS={
@@ -488,8 +501,11 @@ var ICONS={
  plus:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6v28M6 20h28" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg>'};
 var TITLES={mine:"My reports",post:"New report",notifs:"Alerts",dash:"Maintenance dashboard",history:"History & records",detail:"Report details"};
 function draw(keepFocus){
- var a=$("app"),v=S.view;
- if(!S.user){a.className="";S._lv=null;a.innerHTML=S.boot?'<div class="login"><div class="lcard"><div class="logo"><span>FIX</span>TRCK</div><p class="tag-line">Connecting...</p></div></div>':vLogin();return}
+ var a=$("app"),v=S.view,key=S.user?v+":"+S.sel:"login:"+S.role,same_=S._key===key,typed={},top=same_&&$("mn")?$("mn").scrollTop:0;
+ if(same_)[].forEach.call(a.querySelectorAll("input[id],textarea[id]"),function(el){if(el.type!=="file"&&el.id!=="dq"&&el.id!=="hq")typed[el.id]=el.value});
+ S._key=key;
+ function refill(){Object.keys(typed).forEach(function(k){if($(k))$(k).value=typed[k]})}
+ if(!S.user){a.className="";S._lv=null;a.innerHTML=S.boot?'<div class="login"><div class="lcard"><div class="logo"><span>FIX</span>TRCK</div><p class="tag-line">Connecting...</p></div></div>':vLogin();refill();return}
  var sub=v==="detail"||v==="profile"||v==="account",ae=document.activeElement,pos=ae&&ae.id,st=pos&&ae.selectionStart;
  var body={mine:vMine,post:vPost,notifs:vNotifs,dash:vDash,history:vHistory,detail:vDetail,profile:vProfile,account:vAccount,menu:vMenu}[v]();
  var u=unread(),staff=S.user.staff,
@@ -502,9 +518,10 @@ function draw(keepFocus){
  '<div class="logo"><span>FIX</span>TRCK</div>'+
   '<div class="tabs">'+tabs.map(function(t){return '<button class="'+(t[4]?'on':'')+'" onclick="'+t[3]+'" aria-label="'+t[1]+'">'+t[2]+(t[0]==="notifs"&&u?'<span class="dot">'+u+'</span>':'')+'</button>'}).join("")+'</div></header>'+
  '<div class="stage">'+(showPills?'<div class="pills">'+P.map(function(p){return '<button class="'+(cur===p[0]?'on':'')+'" onclick="'+(staff?'S.df.st':'S.sf')+'=\''+p[0]+'\';draw()">'+p[1]+'</button>'}).join("")+'</div>':'')+
- '<main id="mn">'+(sub?'<button class="back" onclick="go(S.back||home())">\u2190 Back</button>':'')+body+'</main></div>'+
+ '<main id="mn">'+(sub?'<button class="back" onclick="goBack()">\u2190 Back</button>':'')+body+'</main></div>'+
  '<div class="bar'+(staff?'':' has')+'">'+(staff?'':'<button class="add'+(v==="post"?' on':'')+'" onclick="setNav(\'post\')" aria-label="Add report">'+ICONS.plus+'</button>')+'</div>';
  if(v==="post"){Object.keys(draft).forEach(function(k){if($(k)&&draft[k]!=null)$(k).value=draft[k]})}
+ refill();if($("mn"))$("mn").scrollTop=top;
  if(keepFocus&&pos&&$(pos)){$(pos).focus();try{$(pos).setSelectionRange(st,st)}catch(e){}}
 }
 document.addEventListener("change",function(){if(S.view==="post")keep()});
@@ -522,7 +539,7 @@ function restore(){
 setInterval(function(){
  if(!S.user||!navigator.onLine||S.busy||["post","profile","account"].indexOf(S.view)>-1)return;
  var ae=document.activeElement;if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;
- load().then(function(){draw(true)}).catch(function(){});
+ load().then(function(){draw(true)}).catch(function(e){if(e.status===401)fail(e)});
 },60000);
 
 /* ===== Android back button ===== */
@@ -531,13 +548,14 @@ function onBack(){
  if(!S.user){if(S.reg){S.reg=false;draw()}else if(S.role!=="student")setRole("student");else exitApp();return}
  if(S.menu){S.menu=false;draw();return}
  if(S.view==="post"){backToDash();return}
- if(S.view==="detail"||S.view==="profile"||S.view==="account"){go(S.back||home());return}
+ if(S.view==="detail"||S.view==="profile"||S.view==="account"){goBack();return}
  if(S.view!==home()){setNav(home());return}
  exitApp();
 }
 function exitApp(){if(navigator.app&&navigator.app.exitApp)navigator.app.exitApp()}
 document.addEventListener("deviceready",function(){document.addEventListener("backbutton",onBack,false)},false);
 
+document.addEventListener("keydown",function(e){if(e.key==="Enter"&&!S.user&&/^(nm|em|pw)$/.test(e.target.id))doAuth()});
 restore();
 draw();
 </script>

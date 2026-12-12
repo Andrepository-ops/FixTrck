@@ -420,7 +420,7 @@ function vDetail(){
   '<label>Add a remark for the student</label><textarea id="rk" rows="2" placeholder="Action taken, schedule, parts needed..."></textarea>'+
   '<div class="err" id="er"></div><button class="btn sm" onclick="addRemark('+r.id+')">Add remark</button>'+
   (r.status==="rejected"?'':'<button class="btn sm bad" onclick="rejectReport('+r.id+')">Reject ticket</button>')+
-  '<button class="btn sm ghost" style="color:var(--bad);border-color:var(--bad)" onclick="deleteReport('+r.id+')">Delete ticket</button></div>';
+  '<button class="btn sm ghost" style="color:var(--bad);border-color:var(--bad)" onclick="deleteReport('+r.id+')">Delete request</button></div>';
  }
  h+='<h2>Progress</h2><div class="card">'+r.history.map(function(x){return '<div class="tl"><i></i><div><b>'+label(x.s)+'</b><div class="meta">'+fmt(x.at)+'</div></div></div>'}).join("")+'</div>';
  if(r.remarks.length)h+='<h2>Maintenance remarks</h2>'+r.remarks.map(function(x){return '<div class="pick note"><b>Maintenance:</b> '+esc(x.text)+'<div class="meta">'+fmt(x.at)+'</div></div>'}).join("");
@@ -442,7 +442,7 @@ function rejectReport(id){
  ask("Reject report #"+id+"? The student will see your reason.",[["Cancel",false],["Reject",true,function(){once(function(){return api("PATCH","/api/reports/"+id,{status:"rejected",remark:t}).then(function(r){upd(r);if($("rk"))$("rk").value="";toast("Ticket rejected");draw()})})}]]);
 }
 function deleteReport(id){
- ask("Delete report #"+id+" permanently? This can't be undone.",[["Cancel",false],["Delete",true,function(){once(function(){return api("DELETE","/api/reports/"+id).then(function(){return load()}).then(function(){toast("Ticket deleted");goBack()})})}]]);
+ ask("Delete report #"+id+" permanently? This can't be undone.",[["Cancel",false],["Delete",true,function(){once(function(){return api("DELETE","/api/reports/"+id).then(function(){return load()}).then(function(){toast("Request deleted");goBack()})})}]]);
 }
 function merge(id){ask("Merge the duplicates into report #"+id+"? This can't be undone.",[["Cancel",false],["Merge",true,function(){doMerge(id)}]])}
 function doMerge(id){once(function(){

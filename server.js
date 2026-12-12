@@ -15,7 +15,7 @@ const {
 } = process.env;
 
 if (!MONGODB_URI || !JWT_SECRET) {
-  console.error('Missing MONGODB_URI or JWT_SECRET. Copy .env.example to .env and fill it in.');
+  console.error('Missing MONGODB_URI or JWT_SECRET. Copy .env.example to .env and fill it in. - server.js:18');
   process.exit(1);
 }
 
@@ -31,7 +31,10 @@ app.use(express.json({ limit: '10mb' })); // reports carry a compressed photo as
 
 let db;
 const col = (name) => db.collection(name);
-const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
+const wrap = (fn) => (req, res, next) =>
+  Promise.resolve()
+    .then(() => fn(req, res, next))
+    .catch(next);
 const clean = (s, max) => String(s ?? '').trim().slice(0, max);
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const validEmail = (e) => e.endsWith(EMAIL_DOMAIN) && e.length > EMAIL_DOMAIN.length && !/\s/.test(e);
@@ -73,7 +76,7 @@ const auth = wrap(async (req, res, next) => {
   const user = await col('users').findOne({ _id: uid });
   if (!user) return bad(res, 'Session expired. Log in again.', 401);
   req.user = user;
-  next();
+    next();
 });
 const staffOnly = (req, res, next) => (req.user.staff ? next() : bad(res, 'Admins only.', 403));
 
@@ -261,13 +264,13 @@ async function seedAdmin() {
   const email = ADMIN_EMAIL.toLowerCase();
   if (await col('users').findOne({ email })) return;
   if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 6) {
-    console.warn('No admin account yet and ADMIN_PASSWORD is not set (6+ chars). Skipping admin seed.');
+    console.warn('No admin account yet and ADMIN_PASSWORD is not set (6+ chars). Skipping admin seed. - server.js:267');
     return;
   }
   await col('users').insertOne({
     email, name: 'Maintenance Office', staff: true, photo: '', pw: await bcrypt.hash(ADMIN_PASSWORD, 10),
   });
-  console.log('Created admin account:', email);
+  console.log('Created admin account: - server.js:273', email);
 }
 
 (async () => {
@@ -279,8 +282,8 @@ async function seedAdmin() {
   await col('reports').createIndex({ owner: 1 });
   await col('notifications').createIndex({ to: 1, id: -1 });
   await seedAdmin();
-  app.listen(PORT, () => console.log(`FixTrck API running on port ${PORT}, database "${DB_NAME}"`));
+  app.listen(PORT, () => console.log(`FixTrck API running on port ${PORT}, database "${DB_NAME}" - server.js:285`));
 })().catch((err) => {
-  console.error('Startup failed:', err);
+  console.error('Startup failed: - server.js:287', err);
   process.exit(1);
 });
